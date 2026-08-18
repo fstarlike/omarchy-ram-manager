@@ -7,7 +7,7 @@
 - Added live RAM percentage next to the bar icon with compact spacing.
 - Added the large Free Unused RAM action.
 - Added safe maximum inactive-cache reclaim for the manual action.
-- Added the Imagine it website card for imaginit.online.
+- Added the Imagine it website card for imagineit.online.
 - Removed custom installer/uninstaller scripts; the public package now uses
   Omarchy's native plugin add/update/remove flow.
 - Removed service-lifecycle inspection from the public package.

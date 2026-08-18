@@ -611,12 +611,13 @@ Panel {
 
               Text {
                 width: parent.width
-                text: "imaginit.online"
+                text: "imagineit.online"
                 color: root.bar.foreground
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.body
                 font.bold: true
-                elide: Text.ElideRight
+                wrapMode: Text.NoWrap
+                elide: Text.ElideNone
               }
             }
 
@@ -636,7 +637,7 @@ Panel {
               anchors.fill: parent
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
-              onClicked: Quickshell.execDetached(["xdg-open", "https://imaginit.online"])
+              onClicked: Quickshell.execDetached(["xdg-open", "https://imagineit.online"])
             }
           }
 

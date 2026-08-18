@@ -4,7 +4,7 @@ RAM Manager is a lightweight Omarchy bar plugin that shows live RAM usage and
 real memory pressure, then performs conservative cache reclaim only when it can
 do so without killing applications.
 
-Created by **Imagine it** — **https://imaginit.online**
+Created by **Imagine it** — **https://imagineit.online**
 
 ![RAM Manager preview](preview.png)
 
@@ -107,7 +107,7 @@ For a full status snapshot:
 
 RAM Manager performs no analytics and sends no system information to a remote
 service. The only network action in the UI is the explicit user click on the
-`imaginit.online` footer, which opens the site in the default browser.
+`imagineit.online` footer, which opens the site in the default browser.
 
 ## License
 
