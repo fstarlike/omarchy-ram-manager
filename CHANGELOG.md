@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.1
+
+- Pinned the imagineit.online footer outside the scroll area using the same
+  layout pattern as imagineit KLM.
+- Switched footer colors to the popup palette so the link stays visible on
+  transparent bars.
+- Restored panel IPC summon/toggle handlers on the bar widget and moved
+  service-only IPC to `imagineit.ram-manager.service`.
+- Fixed stale error text after successful brief status reads.
+- Rolled back optimistic auto/profile UI changes when config writes fail.
+- Show the last reclaim action in the panel.
+- Removed the unused keepLoaded manifest flag and aligned version metadata.
+
 ## 1.2.0
 
 - Reworked the plugin into one shared Omarchy service plus one bar widget.

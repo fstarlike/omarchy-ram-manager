@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell
+import Quickshell.Io
 import qs.Ui
 import qs.Commons
 
@@ -8,7 +9,10 @@ Panel {
   id: root
 
   moduleName: "imagineit.ram-manager"
+  ipcTarget: "imagineit.ram-manager"
   manageIpc: false
+
+  readonly property color popupText: Color.popups.text
 
   readonly property var memoryService: bar?.shell?.serviceFor(root.moduleName)
 
@@ -65,10 +69,56 @@ Panel {
     if (memoryService) memoryService.reclaimNow()
   }
 
+  function openWebsite() {
+    if (websiteProc.running) return
+    websiteProc.command = ["xdg-open", "https://imagineit.online/"]
+    websiteProc.running = true
+  }
+
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
   onMemoryServiceChanged: if (memoryService) memoryService.refresh()
+
+  Component.onCompleted: if (memoryService) memoryService.refresh()
+
+  Process {
+    id: websiteProc
+    stderr: StdioCollector { waitForEnd: true }
+  }
+
+  IpcHandler {
+    target: root.ipcTarget
+
+    function open(): void { root.open() }
+    function close(): void { root.close() }
+    function show(): void { root.open() }
+    function hide(): void { root.close() }
+    function toggle(): void { root.toggle() }
+
+    function state(): string {
+      if (!root.memoryService) return "{}"
+      return JSON.stringify({
+        dataReady: root.memoryService.dataReady,
+        usedPct: root.memoryService.memUsedPct,
+        availablePct: root.memoryService.memAvailablePct,
+        psiSome: root.memoryService.psiSome,
+        psiFull: root.memoryService.psiFull,
+        auto: root.memoryService.autoEnabled,
+        profile: root.memoryService.profile,
+        pressure: root.memoryService.pressureLevel,
+        reclaimSupported: root.memoryService.reclaimSupported
+      })
+    }
+
+    function refresh(): void {
+      if (root.memoryService) root.memoryService.refresh()
+    }
+
+    function reclaim(): void {
+      if (root.memoryService) root.memoryService.reclaimNow()
+    }
+  }
 
   onOpenedChanged: {
     if (opened) refresh()
@@ -135,9 +185,12 @@ Panel {
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(410))
     contentHeight: panel.fittedContentHeight(
-      panelColumn.implicitHeight + Style.space(12) + websiteCard.height,
+      panelColumn.implicitHeight + Style.space(12) + footerBlock.implicitHeight,
       Style.space(620)
     )
+
+    Item {
+      anchors.fill: parent
 
     PanelKeyCatcher {
       id: keyCatcher
@@ -150,7 +203,7 @@ Panel {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: websiteCard.top
+        anchors.bottom: footerBlock.top
         anchors.bottomMargin: Style.space(12)
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -316,12 +369,22 @@ Panel {
             visible: root.actionFeedback !== ""
             wrapMode: Text.WordWrap
             text: root.actionFeedback
-            color: Qt.darker(root.bar.foreground, 1.25)
-            font.family: root.bar.fontFamily
+            color: Util.alpha(root.popupText, 0.62)
+            font.family: Style.font.family
             font.pixelSize: Style.font.caption
           }
 
-          PanelSeparator { foreground: root.bar.foreground }
+          Text {
+            width: parent.width
+            visible: root.dataReady && root.lastAction !== ""
+            wrapMode: Text.WordWrap
+            text: root.lastAction
+            color: Util.alpha(root.popupText, 0.45)
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
+          }
+
+          PanelSeparator { foreground: root.popupText }
 
           Column {
             width: parent.width
@@ -575,80 +638,45 @@ Panel {
           }
         }
       }
+    }
 
-      // Pinned footer so imagineit.online stays visible in the panel box
-      // instead of sitting below the fold of the memory metrics scroll.
-      Rectangle {
-        id: websiteCard
-        anchors.left: parent.left
-        anchors.right: parent.right
+      Column {
+        id: footerBlock
+        width: parent.width
         anchors.bottom: parent.bottom
-        height: Style.space(58)
-        radius: Style.cornerRadius
-        color: websiteMouse.containsMouse
-          ? Style.hoverFillFor(root.bar.foreground, Color.accent)
-          : "transparent"
-        border.width: 1
-        border.color: Qt.darker(root.bar.foreground, 1.65)
+        spacing: Style.space(8)
 
-        Text {
-          text: "✦"
-          color: Color.accent
-          font.family: root.bar.fontFamily
-          font.pixelSize: Style.font.title
-          anchors.left: parent.left
-          anchors.leftMargin: Style.space(14)
-          anchors.verticalCenter: parent.verticalCenter
-        }
-
-        Column {
-          anchors.left: parent.left
-          anchors.leftMargin: Style.space(46)
-          anchors.right: websiteArrow.left
-          anchors.rightMargin: Style.space(10)
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(1)
-
-          Text {
-            width: parent.width
-            text: "IMAGINE IT"
-            color: Qt.darker(root.bar.foreground, 1.35)
-            font.family: root.bar.fontFamily
-            font.pixelSize: Style.font.caption
-            font.bold: true
-            font.letterSpacing: 1.0
-            elide: Text.ElideRight
-          }
-
-          Text {
-            width: parent.width
-            text: "imagineit.online"
-            color: root.bar.foreground
-            font.family: root.bar.fontFamily
-            font.pixelSize: Style.font.body
-            font.bold: true
-            wrapMode: Text.NoWrap
-            elide: Text.ElideNone
-          }
+        Rectangle {
+          width: parent.width
+          height: 1
+          color: Util.alpha(Color.popups.text, 0.10)
         }
 
         Text {
-          id: websiteArrow
-          text: "↗"
-          color: websiteMouse.containsMouse ? Color.accent : root.bar.foreground
-          font.family: root.bar.fontFamily
-          font.pixelSize: Style.font.subtitle
-          anchors.right: parent.right
-          anchors.rightMargin: Style.space(14)
-          anchors.verticalCenter: parent.verticalCenter
+          width: parent.width
+          text: "IMAGINE IT"
+          color: Util.alpha(Color.popups.text, 0.38)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.caption
+          horizontalAlignment: Text.AlignHCenter
         }
 
-        MouseArea {
-          id: websiteMouse
-          anchors.fill: parent
-          hoverEnabled: true
-          cursorShape: Qt.PointingHandCursor
-          onClicked: Quickshell.execDetached(["xdg-open", "https://imagineit.online"])
+        Text {
+          id: websiteLink
+          width: parent.width
+          text: "imagineit.online"
+          color: websiteHover.hovered ? Color.accent : Util.alpha(Color.popups.text, 0.62)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.bodySmall
+          font.underline: websiteHover.hovered
+          horizontalAlignment: Text.AlignHCenter
+
+          Behavior on color { ColorAnimation { duration: 120 } }
+          HoverHandler {
+            id: websiteHover
+            cursorShape: Qt.PointingHandCursor
+          }
+          TapHandler { onTapped: root.openWebsite() }
         }
       }
     }

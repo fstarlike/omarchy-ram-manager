@@ -49,6 +49,10 @@ Item {
   readonly property bool actionRunning: actionProc.running
   property var topProcesses: []
 
+  property bool configRollbackAuto: true
+  property string configRollbackProfile: "smart"
+  property string configPendingKind: ""
+
   readonly property string pressureLevel: {
     if (!dataReady) return "loading"
     if (memAvailablePct <= 5 || psiFull >= 5) return "critical"
@@ -137,7 +141,10 @@ Item {
       else if (key === "mem_available_pct") memAvailablePct = value
     }
 
-    if (sawMemTotal) dataReady = true
+    if (sawMemTotal) {
+      dataReady = true
+      dataError = ""
+    }
   }
 
   function refresh() {
@@ -147,6 +154,8 @@ Item {
 
   function setAuto(enabled) {
     if (!ready || configProc.running) return
+    configRollbackAuto = autoEnabled
+    configPendingKind = "auto"
     configProc.command = ["/usr/bin/bash", runner, "config", "set", "auto", enabled ? "on" : "off"]
     configProc.running = true
     autoEnabled = enabled
@@ -155,6 +164,8 @@ Item {
   function setProfile(value) {
     if (!ready || configProc.running) return
     if (["gentle", "smart", "proactive"].indexOf(value) < 0) return
+    configRollbackProfile = profile
+    configPendingKind = "profile"
     configProc.command = ["/usr/bin/bash", runner, "config", "set", "profile", value]
     configProc.running = true
     profile = value
@@ -232,8 +243,14 @@ Item {
     id: configProc
     stdout: StdioCollector { waitForEnd: true }
     onExited: function(exitCode) {
-      if (exitCode !== 0)
+      if (exitCode !== 0) {
+        if (root.configPendingKind === "auto")
+          root.autoEnabled = root.configRollbackAuto
+        else if (root.configPendingKind === "profile")
+          root.profile = root.configRollbackProfile
         root.actionFeedback = "Could not save RAM Manager settings"
+      }
+      root.configPendingKind = ""
       root.refresh()
     }
   }
@@ -262,7 +279,7 @@ Item {
   }
 
   IpcHandler {
-    target: "imagineit.ram-manager"
+    target: "imagineit.ram-manager.service"
 
     function state(): string {
       return JSON.stringify({
