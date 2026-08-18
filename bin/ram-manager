@@ -1,0 +1,469 @@
+#!/usr/bin/env bash
+set -u
+
+APP_NAME="ram-manager"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/$APP_NAME"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/$APP_NAME"
+CONFIG_FILE="$CONFIG_DIR/config"
+LAST_ACTION_FILE="$STATE_DIR/last-action"
+COOLDOWN_FILE="$STATE_DIR/last-reclaim"
+
+default_config() {
+  auto=1
+  profile="smart"
+}
+
+load_config() {
+  default_config
+  [[ -r "$CONFIG_FILE" ]] || return 0
+
+  while IFS='=' read -r key value; do
+    [[ -z "${key:-}" ]] && continue
+    case "$key" in
+      auto)
+        [[ "$value" == "0" || "$value" == "1" ]] && auto="$value"
+        ;;
+      profile)
+        case "$value" in
+          gentle|smart|proactive) profile="$value" ;;
+        esac
+        ;;
+    esac
+  done < "$CONFIG_FILE"
+}
+
+save_config() {
+  mkdir -p "$CONFIG_DIR"
+  local tmp="$CONFIG_FILE.tmp.$$"
+  {
+    printf 'auto=%s\n' "$auto"
+    printf 'profile=%s\n' "$profile"
+  } > "$tmp"
+  mv "$tmp" "$CONFIG_FILE"
+}
+
+mem_kb() {
+  local key="$1"
+  awk -v k="${key}:" '$1 == k { print $2; exit }' /proc/meminfo 2>/dev/null
+}
+
+psi_avg10() {
+  local type="$1"
+  [[ -r /proc/pressure/memory ]] || { printf '0\n'; return; }
+  awk -v t="$type" '
+    $1 == t {
+      for (i=2; i<=NF; i++) {
+        if ($i ~ /^avg10=/) {
+          split($i, a, "=")
+          print a[2]
+          exit
+        }
+      }
+    }
+  ' /proc/pressure/memory
+}
+
+pct() {
+  awk -v n="$1" -v d="$2" \
+    'BEGIN { if (d <= 0) print "0.0"; else printf "%.1f", (n * 100.0) / d }'
+}
+
+float_ge() {
+  awk -v a="$1" -v b="$2" 'BEGIN { exit !(a >= b) }'
+}
+
+float_le() {
+  awk -v a="$1" -v b="$2" 'BEGIN { exit !(a <= b) }'
+}
+
+app_cgroup_dir() {
+  local uid
+  uid="$(id -u)"
+
+  local exact="/sys/fs/cgroup/user.slice/user-${uid}.slice/user@${uid}.service/app.slice"
+  if [[ -d "$exact" ]]; then
+    printf '%s\n' "$exact"
+    return
+  fi
+
+  local base="/sys/fs/cgroup/user.slice/user-${uid}.slice/user@${uid}.service"
+  if [[ -d "$base" ]]; then
+    local found
+    found="$(find "$base" -maxdepth 3 -type d -name app.slice -print -quit 2>/dev/null)"
+    [[ -n "$found" ]] && printf '%s\n' "$found"
+  fi
+}
+
+app_reclaim_file() {
+  local dir
+  dir="$(app_cgroup_dir)"
+  [[ -n "$dir" && -e "$dir/memory.reclaim" ]] && printf '%s\n' "$dir/memory.reclaim"
+}
+
+zram_present() {
+  [[ -r /sys/block/zram0/disksize ]]
+}
+
+ensure_state_dir() {
+  mkdir -p "$STATE_DIR"
+}
+
+write_last_action() {
+  ensure_state_dir
+  printf '%s\n' "$1" > "$LAST_ACTION_FILE"
+}
+
+last_action() {
+  if [[ -r "$LAST_ACTION_FILE" ]]; then
+    head -n 1 "$LAST_ACTION_FILE" | tr '\t\r\n' '   '
+  else
+    printf 'No reclaim has been needed yet'
+  fi
+}
+
+status_cmd() {
+  load_config
+
+  local mem_total mem_available mem_used cached buffers sreclaimable cache_kb
+  local swap_total swap_free swap_used
+  local some full reclaim_file reclaim_supported
+  local zram zram_orig zram_compr zram_mem zram_ratio
+
+  mem_total="$(mem_kb MemTotal)"; mem_total="${mem_total:-0}"
+  mem_available="$(mem_kb MemAvailable)"; mem_available="${mem_available:-0}"
+  cached="$(mem_kb Cached)"; cached="${cached:-0}"
+  buffers="$(mem_kb Buffers)"; buffers="${buffers:-0}"
+  sreclaimable="$(mem_kb SReclaimable)"; sreclaimable="${sreclaimable:-0}"
+
+  mem_used=$(( mem_total > mem_available ? mem_total - mem_available : 0 ))
+  cache_kb=$(( cached + buffers + sreclaimable ))
+
+  swap_total="$(mem_kb SwapTotal)"; swap_total="${swap_total:-0}"
+  swap_free="$(mem_kb SwapFree)"; swap_free="${swap_free:-0}"
+  swap_used=$(( swap_total > swap_free ? swap_total - swap_free : 0 ))
+
+  some="$(psi_avg10 some)"; some="${some:-0}"
+  full="$(psi_avg10 full)"; full="${full:-0}"
+
+  reclaim_file="$(app_reclaim_file)"
+  if [[ -n "$reclaim_file" && -w "$reclaim_file" ]]; then
+    reclaim_supported=1
+  else
+    reclaim_supported=0
+  fi
+
+  zram=0
+  zram_orig=0
+  zram_compr=0
+  zram_mem=0
+  zram_ratio="0.0"
+
+  if zram_present; then
+    zram=1
+    if [[ -r /sys/block/zram0/mm_stat ]]; then
+      read -r zram_orig zram_compr zram_mem _ < /sys/block/zram0/mm_stat || true
+      zram_orig="${zram_orig:-0}"
+      zram_compr="${zram_compr:-0}"
+      zram_mem="${zram_mem:-0}"
+      zram_ratio="$(
+        awk -v o="$zram_orig" -v c="$zram_compr" \
+          'BEGIN { if (c > 0) printf "%.1f", o/c; else print "0.0" }'
+      )"
+    fi
+  fi
+
+  printf 'mem_total_kb=%s\n' "$mem_total"
+  printf 'mem_available_kb=%s\n' "$mem_available"
+  printf 'mem_used_kb=%s\n' "$mem_used"
+  printf 'mem_used_pct=%s\n' "$(pct "$mem_used" "$mem_total")"
+  printf 'mem_available_pct=%s\n' "$(pct "$mem_available" "$mem_total")"
+  printf 'cache_kb=%s\n' "$cache_kb"
+  printf 'swap_total_kb=%s\n' "$swap_total"
+  printf 'swap_used_kb=%s\n' "$swap_used"
+  printf 'swap_used_pct=%s\n' "$(pct "$swap_used" "$swap_total")"
+  printf 'psi_some=%s\n' "$some"
+  printf 'psi_full=%s\n' "$full"
+  printf 'zram=%s\n' "$zram"
+  printf 'zram_orig_bytes=%s\n' "$zram_orig"
+  printf 'zram_compr_bytes=%s\n' "$zram_compr"
+  printf 'zram_mem_bytes=%s\n' "$zram_mem"
+  printf 'zram_ratio=%s\n' "$zram_ratio"
+  printf 'reclaim_supported=%s\n' "$reclaim_supported"
+  printf 'auto=%s\n' "$auto"
+  printf 'profile=%s\n' "$profile"
+  printf 'last_action=%s\n' "$(last_action)"
+
+  ps -eo pid=,rss=,comm= --sort=-rss 2>/dev/null \
+    | head -n 5 \
+    | awk '{
+        pid=$1; rss=$2;
+        $1=""; $2="";
+        sub(/^[[:space:]]+/, "", $0);
+        gsub(/\t/, " ", $0);
+        printf "TOP\t%s\t%s\t%s\n", pid, $0, rss
+      }'
+}
+
+brief_cmd() {
+  local mem_total mem_available mem_used
+  mem_total="$(mem_kb MemTotal)"; mem_total="${mem_total:-0}"
+  mem_available="$(mem_kb MemAvailable)"; mem_available="${mem_available:-0}"
+  mem_used=$(( mem_total > mem_available ? mem_total - mem_available : 0 ))
+
+  printf 'mem_total_kb=%s\n' "$mem_total"
+  printf 'mem_used_pct=%s\n' "$(pct "$mem_used" "$mem_total")"
+  printf 'mem_available_pct=%s\n' "$(pct "$mem_available" "$mem_total")"
+}
+
+config_cmd() {
+  load_config
+
+  local op="${1:-}"
+  local key="${2:-}"
+  local value="${3:-}"
+
+  case "$op" in
+    get)
+      case "$key" in
+        auto) printf '%s\n' "$auto" ;;
+        profile) printf '%s\n' "$profile" ;;
+        *) return 2 ;;
+      esac
+      ;;
+    set)
+      case "$key" in
+        auto)
+          case "$value" in
+            on|1|true) auto=1 ;;
+            off|0|false) auto=0 ;;
+            *) return 2 ;;
+          esac
+          ;;
+        profile)
+          case "$value" in
+            gentle|smart|proactive) profile="$value" ;;
+            *) return 2 ;;
+          esac
+          ;;
+        *) return 2 ;;
+      esac
+
+      save_config
+      printf 'ok\n'
+      ;;
+    *)
+      return 2
+      ;;
+  esac
+}
+
+reclaim_file_cache() {
+  local mb="$1"
+  local reclaim_file
+
+  reclaim_file="$(app_reclaim_file)"
+  if [[ -z "$reclaim_file" || ! -w "$reclaim_file" ]]; then
+    printf 'unsupported\n'
+    return 3
+  fi
+
+  # swappiness=0 keeps proactive reclaim on file-backed memory and avoids
+  # intentionally swapping anonymous application memory just to increase the
+  # visible free-memory number.
+  if printf '%sM swappiness=0\n' "$mb" > "$reclaim_file" 2>/dev/null; then
+    printf 'reclaimed\n'
+    return 0
+  fi
+
+  printf 'unsupported\n'
+  return 3
+}
+
+manual_reclaim_cmd() {
+  local reclaim_file cgroup_dir stat_file
+
+  reclaim_file="$(app_reclaim_file)"
+  if [[ -z "$reclaim_file" || ! -w "$reclaim_file" ]]; then
+    write_last_action "Safe reclaim unavailable: app.slice memory.reclaim is not writable"
+    printf 'unsupported\n'
+    return 3
+  fi
+
+  cgroup_dir="${reclaim_file%/memory.reclaim}"
+  stat_file="$cgroup_dir/memory.stat"
+
+  if [[ ! -r "$stat_file" ]]; then
+    write_last_action "Safe reclaim unavailable: app.slice memory.stat cannot be read"
+    printf 'unsupported\n'
+    return 3
+  fi
+
+  local before_kb after_kb previous_kb gain_kb
+  local inactive_bytes target_mb chunk_mb iterations
+
+  before_kb="$(mem_kb MemAvailable)"; before_kb="${before_kb:-0}"
+  previous_kb="$before_kb"
+  iterations=0
+
+  while (( iterations < 32 )); do
+    inactive_bytes="$(awk '$1=="inactive_file" {print $2; exit}' "$stat_file" 2>/dev/null)"
+    inactive_bytes="${inactive_bytes:-0}"
+
+    # Keep a small cold-cache floor. Reclaiming the final scraps usually causes
+    # needless refaults for almost no practical memory headroom.
+    (( inactive_bytes >= 33554432 )) || break
+
+    target_mb=$(( inactive_bytes * 95 / 100 / 1024 / 1024 ))
+    (( target_mb >= 32 )) || break
+
+    chunk_mb="$target_mb"
+    (( chunk_mb > 1024 )) && chunk_mb=1024
+
+    reclaim_file_cache "$chunk_mb" >/dev/null 2>&1 || break
+
+    after_kb="$(mem_kb MemAvailable)"; after_kb="${after_kb:-$previous_kb}"
+    gain_kb=$(( after_kb > previous_kb ? after_kb - previous_kb : 0 ))
+    iterations=$(( iterations + 1 ))
+
+    # Stop when another pass provides less than 8 MiB of useful headroom.
+    (( gain_kb >= 8192 )) || break
+    previous_kb="$after_kb"
+  done
+
+  after_kb="$(mem_kb MemAvailable)"; after_kb="${after_kb:-$before_kb}"
+  local freed_kb=$(( after_kb > before_kb ? after_kb - before_kb : 0 ))
+  local freed_mb=$(( freed_kb / 1024 ))
+
+  if (( freed_mb > 0 )); then
+    ensure_state_dir
+    touch "$COOLDOWN_FILE"
+    write_last_action "Manual clean freed about ${freed_mb} MiB of inactive app cache"
+    printf 'ok:%s\n' "$freed_mb"
+    return 0
+  fi
+
+  write_last_action "Nothing safely reclaimable right now"
+  printf 'nothing\n'
+}
+
+auto_step_cmd() {
+  load_config
+  [[ "$auto" == "1" ]] || { printf 'disabled\n'; return 0; }
+
+  local mem_total mem_available available_pct some
+  mem_total="$(mem_kb MemTotal)"; mem_total="${mem_total:-0}"
+  mem_available="$(mem_kb MemAvailable)"; mem_available="${mem_available:-0}"
+
+  [[ "$mem_total" -gt 0 ]] || { printf 'no-data\n'; return 0; }
+
+  available_pct="$(pct "$mem_available" "$mem_total")"
+  some="$(psi_avg10 some)"; some="${some:-0}"
+
+  local avail_limit psi_limit cooldown
+  case "$profile" in
+    gentle)
+      avail_limit="8.0"
+      psi_limit="5.0"
+      cooldown=180
+      ;;
+    proactive)
+      avail_limit="18.0"
+      psi_limit="2.0"
+      cooldown=90
+      ;;
+    *)
+      avail_limit="12.0"
+      psi_limit="3.0"
+      cooldown=120
+      ;;
+  esac
+
+  # High RAM use is normal on Linux. Act only when available headroom is low
+  # AND PSI reports actual memory stalls.
+  if ! float_le "$available_pct" "$avail_limit" || ! float_ge "$some" "$psi_limit"; then
+    printf 'healthy\n'
+    return 0
+  fi
+
+  local now last
+  now="$(date +%s)"
+  last=0
+
+  if [[ -e "$COOLDOWN_FILE" ]]; then
+    last="$(stat -c %Y "$COOLDOWN_FILE" 2>/dev/null || printf 0)"
+  fi
+
+  if (( now - last < cooldown )); then
+    printf 'cooldown\n'
+    return 0
+  fi
+
+  # Automatic mode intentionally uses a bounded reclaim request. The manual
+  # button is the "free as much as safely possible" action.
+  local target_mb=$(( mem_total / 1024 / 64 ))
+  (( target_mb < 64 )) && target_mb=64
+  (( target_mb > 256 )) && target_mb=256
+
+  local result
+  result="$(reclaim_file_cache "$target_mb" 2>/dev/null)" || true
+
+  if [[ "$result" == "reclaimed" ]]; then
+    ensure_state_dir
+    touch "$COOLDOWN_FILE"
+    write_last_action "Auto ${profile}: requested ${target_mb} MiB file-cache reclaim under memory pressure"
+    printf 'reclaimed:%s\n' "$target_mb"
+    return 0
+  fi
+
+  if [[ "$result" == "unsupported" ]]; then
+    write_last_action "Monitoring only: safe cgroup reclaim is unavailable on this session"
+    printf 'unsupported\n'
+    return 0
+  fi
+
+  printf 'kernel-busy\n'
+}
+
+diagnose_cmd() {
+  load_config
+
+  local reclaim_file
+  reclaim_file="$(app_reclaim_file)"
+
+  printf 'RAM Manager 1.2.0\n'
+  printf 'auto=%s profile=%s\n' "$auto" "$profile"
+  printf 'pressure_file=%s\n' "$([[ -r /proc/pressure/memory ]] && echo yes || echo no)"
+  printf 'cgroup_v2=%s\n' "$([[ -r /sys/fs/cgroup/cgroup.controllers ]] && echo yes || echo no)"
+  printf 'reclaim_file=%s\n' "${reclaim_file:-missing}"
+  printf 'reclaim_writable=%s\n' "$([[ -n "$reclaim_file" && -w "$reclaim_file" ]] && echo yes || echo no)"
+  printf 'zram=%s\n' "$(zram_present && echo yes || echo no)"
+  printf 'last_action=%s\n' "$(last_action)"
+}
+
+usage() {
+  cat <<'EOF'
+Usage:
+  ram-manager status
+  ram-manager brief
+  ram-manager auto-step
+  ram-manager reclaim
+  ram-manager config get auto|profile
+  ram-manager config set auto on|off
+  ram-manager config set profile gentle|smart|proactive
+  ram-manager diagnose
+EOF
+}
+
+cmd="${1:-status}"
+shift || true
+
+case "$cmd" in
+  status) status_cmd "$@" ;;
+  brief) brief_cmd "$@" ;;
+  auto-step) auto_step_cmd "$@" ;;
+  reclaim) manual_reclaim_cmd "$@" ;;
+  config) config_cmd "$@" ;;
+  diagnose) diagnose_cmd ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

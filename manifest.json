@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "imagineit.ram-manager",
+  "name": "RAM Manager",
+  "version": "1.2.0",
+  "author": "Imagine it",
+  "description": "Lightweight pressure-aware RAM monitoring and safe inactive-cache reclaim for Omarchy Quattro.",
+  "license": "MIT",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "RamManager.qml"
+  },
+  "barWidget": {
+    "displayName": "RAM Manager",
+    "description": "Live RAM usage, memory pressure, and safe reclaim controls",
+    "category": "System",
+    "defaultSection": "right",
+    "allowMultiple": false
+  }
+}
