@@ -134,7 +134,10 @@ Panel {
     open: root.opened
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(410))
-    contentHeight: panel.fittedContentHeight(panelColumn.implicitHeight, Style.space(620))
+    contentHeight: panel.fittedContentHeight(
+      panelColumn.implicitHeight + Style.space(12) + websiteCard.height,
+      Style.space(620)
+    )
 
     PanelKeyCatcher {
       id: keyCatcher
@@ -144,7 +147,11 @@ Panel {
 
       ScrollView {
         id: scrollArea
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: websiteCard.top
+        anchors.bottomMargin: Style.space(12)
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         ScrollBar.vertical.policy: panelColumn.implicitHeight > height
@@ -566,85 +573,82 @@ Panel {
               }
             }
           }
+        }
+      }
 
-          // Brand / website footer. Kept inside the scroll flow so it never
-          // steals space from the memory controls on smaller screens.
-          Rectangle {
-            id: websiteCard
+      // Pinned footer so imagineit.online stays visible in the panel box
+      // instead of sitting below the fold of the memory metrics scroll.
+      Rectangle {
+        id: websiteCard
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: Style.space(58)
+        radius: Style.cornerRadius
+        color: websiteMouse.containsMouse
+          ? Style.hoverFillFor(root.bar.foreground, Color.accent)
+          : "transparent"
+        border.width: 1
+        border.color: Qt.darker(root.bar.foreground, 1.65)
+
+        Text {
+          text: "✦"
+          color: Color.accent
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.title
+          anchors.left: parent.left
+          anchors.leftMargin: Style.space(14)
+          anchors.verticalCenter: parent.verticalCenter
+        }
+
+        Column {
+          anchors.left: parent.left
+          anchors.leftMargin: Style.space(46)
+          anchors.right: websiteArrow.left
+          anchors.rightMargin: Style.space(10)
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(1)
+
+          Text {
             width: parent.width
-            height: Style.space(58)
-            radius: Style.cornerRadius
-            color: websiteMouse.containsMouse
-              ? Style.hoverFillFor(root.bar.foreground, Color.accent)
-              : "transparent"
-            border.width: 1
-            border.color: Qt.darker(root.bar.foreground, 1.65)
-
-            Text {
-              text: "✦"
-              color: Color.accent
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.title
-              anchors.left: parent.left
-              anchors.leftMargin: Style.space(14)
-              anchors.verticalCenter: parent.verticalCenter
-            }
-
-            Column {
-              anchors.left: parent.left
-              anchors.leftMargin: Style.space(46)
-              anchors.right: websiteArrow.left
-              anchors.rightMargin: Style.space(10)
-              anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.space(1)
-
-              Text {
-                width: parent.width
-                text: "IMAGINE IT"
-                color: Qt.darker(root.bar.foreground, 1.35)
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.caption
-                font.bold: true
-                font.letterSpacing: 1.0
-                elide: Text.ElideRight
-              }
-
-              Text {
-                width: parent.width
-                text: "imagineit.online"
-                color: root.bar.foreground
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-                font.bold: true
-                wrapMode: Text.NoWrap
-                elide: Text.ElideNone
-              }
-            }
-
-            Text {
-              id: websiteArrow
-              text: "↗"
-              color: websiteMouse.containsMouse ? Color.accent : root.bar.foreground
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.subtitle
-              anchors.right: parent.right
-              anchors.rightMargin: Style.space(14)
-              anchors.verticalCenter: parent.verticalCenter
-            }
-
-            MouseArea {
-              id: websiteMouse
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: Quickshell.execDetached(["xdg-open", "https://imagineit.online"])
-            }
+            text: "IMAGINE IT"
+            color: Qt.darker(root.bar.foreground, 1.35)
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.caption
+            font.bold: true
+            font.letterSpacing: 1.0
+            elide: Text.ElideRight
           }
 
-          Item {
+          Text {
             width: parent.width
-            height: Style.space(4)
+            text: "imagineit.online"
+            color: root.bar.foreground
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.body
+            font.bold: true
+            wrapMode: Text.NoWrap
+            elide: Text.ElideNone
           }
+        }
+
+        Text {
+          id: websiteArrow
+          text: "↗"
+          color: websiteMouse.containsMouse ? Color.accent : root.bar.foreground
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.subtitle
+          anchors.right: parent.right
+          anchors.rightMargin: Style.space(14)
+          anchors.verticalCenter: parent.verticalCenter
+        }
+
+        MouseArea {
+          id: websiteMouse
+          anchors.fill: parent
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: Quickshell.execDetached(["xdg-open", "https://imagineit.online"])
         }
       }
     }

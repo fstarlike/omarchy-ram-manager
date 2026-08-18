@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "imagineit.ram-manager",
   "name": "RAM Manager",
-  "version": "1.2.0",
+  "version": "1.0.0",
   "author": "Imagine it",
   "description": "Lightweight pressure-aware RAM monitoring and safe inactive-cache reclaim for Omarchy Quattro.",
   "license": "MIT",
