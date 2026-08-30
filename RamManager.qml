@@ -48,29 +48,37 @@ Panel {
 
   function fmtKb(kb) {
     var value = Number(kb || 0)
-    if (value >= 1048576) return (value / 1048576).toFixed(1) + " GiB"
-    if (value >= 1024) return Math.round(value / 1024) + " MiB"
+    if (value >= 1048576)
+      return (value / 1048576).toFixed(1) + " GiB"
+    if (value >= 1024)
+      return Math.round(value / 1024) + " MiB"
     return Math.round(value) + " KiB"
   }
 
   function fmtBytes(bytes) {
     var value = Number(bytes || 0)
-    if (value >= 1073741824) return (value / 1073741824).toFixed(1) + " GiB"
-    if (value >= 1048576) return Math.round(value / 1048576) + " MiB"
-    if (value >= 1024) return Math.round(value / 1024) + " KiB"
+    if (value >= 1073741824)
+      return (value / 1073741824).toFixed(1) + " GiB"
+    if (value >= 1048576)
+      return Math.round(value / 1048576) + " MiB"
+    if (value >= 1024)
+      return Math.round(value / 1024) + " KiB"
     return Math.round(value) + " B"
   }
 
   function refresh() {
-    if (memoryService) memoryService.refresh()
+    if (memoryService)
+      memoryService.refresh()
   }
 
   function reclaimNow() {
-    if (memoryService) memoryService.reclaimNow()
+    if (memoryService)
+      memoryService.reclaimNow()
   }
 
   function openWebsite() {
-    if (websiteProc.running) return
+    if (websiteProc.running)
+      return
     websiteProc.command = ["xdg-open", "https://imagineit.online/"]
     websiteProc.running = true
   }
@@ -78,26 +86,41 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  onMemoryServiceChanged: if (memoryService) memoryService.refresh()
+  onMemoryServiceChanged: if (memoryService)
+    memoryService.refresh()
 
-  Component.onCompleted: if (memoryService) memoryService.refresh()
+  Component.onCompleted: if (memoryService)
+    memoryService.refresh()
 
   Process {
     id: websiteProc
-    stderr: StdioCollector { waitForEnd: true }
+    stderr: StdioCollector {
+      waitForEnd: true
+    }
   }
 
   IpcHandler {
     target: root.ipcTarget
 
-    function open(): void { root.open() }
-    function close(): void { root.close() }
-    function show(): void { root.open() }
-    function hide(): void { root.close() }
-    function toggle(): void { root.toggle() }
+    function open(): void {
+      root.open()
+    }
+    function close(): void {
+      root.close()
+    }
+    function show(): void {
+      root.open()
+    }
+    function hide(): void {
+      root.close()
+    }
+    function toggle(): void {
+      root.toggle()
+    }
 
     function state(): string {
-      if (!root.memoryService) return "{}"
+      if (!root.memoryService)
+        return "{}"
       return JSON.stringify({
         dataReady: root.memoryService.dataReady,
         usedPct: root.memoryService.memUsedPct,
@@ -112,16 +135,19 @@ Panel {
     }
 
     function refresh(): void {
-      if (root.memoryService) root.memoryService.refresh()
+      if (root.memoryService)
+        root.memoryService.refresh()
     }
 
     function reclaim(): void {
-      if (root.memoryService) root.memoryService.reclaimNow()
+      if (root.memoryService)
+        root.memoryService.reclaimNow()
     }
   }
 
   onOpenedChanged: {
-    if (opened) refresh()
+    if (opened)
+      refresh()
   }
 
   WidgetButton {
@@ -132,12 +158,12 @@ Panel {
     labelVisible: false
     hasVisualContent: true
     horizontalMargin: 5
-    tooltipText: root.dataReady
-      ? ("RAM " + Math.round(root.memUsedPct) + "% · " + root.pressureLabel)
-      : "RAM Manager · loading"
+    tooltipText: root.dataReady ? ("RAM " + Math.round(root.memUsedPct) + "% · " + root.pressureLabel) : "RAM Manager · loading"
     fixedWidth: vertical ? -1 : barContent.implicitWidth + Style.spaceReal(10)
     fixedHeight: vertical ? Style.bar.iconSlot : -1
-    onPressed: function(button) { root.toggle() }
+    onPressed: function (button) {
+      root.toggle()
+    }
 
     Row {
       id: barContent
@@ -184,32 +210,22 @@ Panel {
     open: root.opened
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(410))
-    contentHeight: panel.fittedContentHeight(
-      panelColumn.implicitHeight + Style.space(12) + footerBlock.implicitHeight,
-      Style.space(620)
-    )
-
-    Item {
-      anchors.fill: parent
+    contentHeight: panel.fittedContentHeight(panelColumn.implicitHeight, Style.space(580))
 
     PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
       onCloseRequested: root.close()
-      onTabRequested: function(direction) { root.switchPanel(direction) }
+      onTabRequested: function (direction) {
+        root.switchPanel(direction)
+      }
 
       ScrollView {
         id: scrollArea
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: footerBlock.top
-        anchors.bottomMargin: Style.space(12)
+        anchors.fill: parent
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-        ScrollBar.vertical.policy: panelColumn.implicitHeight > height
-          ? ScrollBar.AsNeeded
-          : ScrollBar.AlwaysOff
+        ScrollBar.vertical.policy: panelColumn.implicitHeight > height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
 
         Binding {
           target: scrollArea.contentItem
@@ -256,9 +272,7 @@ Panel {
 
               Text {
                 text: root.pressureLabel + " · " + root.autoLabel
-                color: root.pressureLevel === "healthy"
-                  ? Qt.darker(root.bar.foreground, 1.4)
-                  : Color.accent
+                color: root.pressureLevel === "healthy" ? Qt.darker(root.bar.foreground, 1.4) : Color.accent
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
@@ -284,13 +298,9 @@ Panel {
             width: parent.width
             height: Style.space(68)
             radius: Style.cornerRadius
-            color: cleanMouse.containsMouse
-              ? Style.hoverFillFor(root.bar.foreground, Color.accent)
-              : "transparent"
+            color: cleanMouse.containsMouse ? Style.hoverFillFor(root.bar.foreground, Color.accent) : "transparent"
             border.width: 1
-            border.color: root.reclaimSupported
-              ? Color.accent
-              : Qt.darker(root.bar.foreground, 1.6)
+            border.color: root.reclaimSupported ? Color.accent : Qt.darker(root.bar.foreground, 1.6)
             opacity: root.reclaimSupported ? 1.0 : 0.55
 
             Row {
@@ -315,9 +325,7 @@ Panel {
 
                 Text {
                   width: parent.width
-                  text: root.memoryService && root.memoryService.actionRunning
-                    ? "CLEANING RAM…"
-                    : "FREE UNUSED RAM"
+                  text: root.memoryService && root.memoryService.actionRunning ? "CLEANING RAM…" : "FREE UNUSED RAM"
                   color: root.bar.foreground
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.subtitle
@@ -327,9 +335,7 @@ Panel {
 
                 Text {
                   width: parent.width
-                  text: root.memoryService && root.memoryService.actionRunning
-                    ? "Reclaiming cold app cache without killing apps"
-                    : "Free as much inactive app cache as safely possible"
+                  text: root.memoryService && root.memoryService.actionRunning ? "Reclaiming cold app cache without killing apps" : "Free as much inactive app cache as safely possible"
                   color: Qt.darker(root.bar.foreground, 1.32)
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.caption
@@ -354,12 +360,8 @@ Panel {
               id: cleanMouse
               anchors.fill: parent
               hoverEnabled: true
-              cursorShape: root.reclaimSupported
-                && !(root.memoryService && root.memoryService.actionRunning)
-                ? Qt.PointingHandCursor
-                : Qt.ArrowCursor
-              enabled: root.reclaimSupported
-                && !(root.memoryService && root.memoryService.actionRunning)
+              cursorShape: root.reclaimSupported && !(root.memoryService && root.memoryService.actionRunning) ? Qt.PointingHandCursor : Qt.ArrowCursor
+              enabled: root.reclaimSupported && !(root.memoryService && root.memoryService.actionRunning)
               onClicked: root.reclaimNow()
             }
           }
@@ -384,7 +386,9 @@ Panel {
             font.pixelSize: Style.font.caption
           }
 
-          PanelSeparator { foreground: root.popupText }
+          PanelSeparator {
+            foreground: root.popupText
+          }
 
           Column {
             width: parent.width
@@ -405,9 +409,7 @@ Panel {
 
               Text {
                 id: memoryValue
-                text: root.dataReady
-                  ? (root.memAvailablePct.toFixed(1) + "% available")
-                  : "loading…"
+                text: root.dataReady ? (root.memAvailablePct.toFixed(1) + "% available") : "loading…"
                 color: root.bar.foreground
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.body
@@ -427,9 +429,7 @@ Panel {
                 width: parent.width * Math.max(0, Math.min(1, root.memAvailablePct / 100))
                 height: parent.height
                 radius: height / 2
-                color: root.pressureLevel === "healthy"
-                  ? root.bar.foreground
-                  : Color.accent
+                color: root.pressureLevel === "healthy" ? root.bar.foreground : Color.accent
               }
             }
 
@@ -457,7 +457,9 @@ Panel {
             }
           }
 
-          PanelSeparator { foreground: root.bar.foreground }
+          PanelSeparator {
+            foreground: root.bar.foreground
+          }
 
           Column {
             width: parent.width
@@ -497,7 +499,9 @@ Panel {
             }
           }
 
-          PanelSeparator { foreground: root.bar.foreground }
+          PanelSeparator {
+            foreground: root.bar.foreground
+          }
 
           Column {
             width: parent.width
@@ -558,11 +562,7 @@ Panel {
             Text {
               width: parent.width
               wrapMode: Text.WordWrap
-              text: root.profile === "gentle"
-                ? "Gentle waits for stronger pressure before reclaiming."
-                : root.profile === "proactive"
-                  ? "Proactive protects more headroom and reacts earlier."
-                  : "Smart is the default: pressure-gated, small automatic reclaim targets, 2-minute cooldown."
+              text: root.profile === "gentle" ? "Gentle waits for stronger pressure before reclaiming." : root.profile === "proactive" ? "Proactive protects more headroom and reacts earlier." : "Smart is the default: pressure-gated, small automatic reclaim targets, 2-minute cooldown."
               color: Qt.darker(root.bar.foreground, 1.35)
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.caption
@@ -570,7 +570,9 @@ Panel {
             }
           }
 
-          PanelSeparator { foreground: root.bar.foreground }
+          PanelSeparator {
+            foreground: root.bar.foreground
+          }
 
           Column {
             width: parent.width
@@ -585,36 +587,28 @@ Panel {
             StatusRow {
               width: parent.width
               title: "ZRAM"
-              detail: root.zramEnabled
-                ? (root.zramRatio > 0
-                    ? root.zramRatio.toFixed(1) + "× compression · "
-                      + root.fmtBytes(root.zramMemBytes) + " physical"
-                    : "active")
-                : "not detected"
+              detail: root.zramEnabled ? (root.zramRatio > 0 ? root.zramRatio.toFixed(1) + "× compression · " + root.fmtBytes(root.zramMemBytes) + " physical" : "active") : "not detected"
               ok: root.zramEnabled
             }
 
             StatusRow {
               width: parent.width
               title: "Safe reclaim"
-              detail: root.reclaimSupported
-                ? "app.slice · file cache only"
-                : "monitoring-only fallback"
+              detail: root.reclaimSupported ? "app.slice · file cache only" : "monitoring-only fallback"
               ok: root.reclaimSupported
             }
 
             StatusRow {
               width: parent.width
               title: "Swap"
-              detail: root.swapTotalKb > 0
-                ? root.fmtKb(root.swapUsedKb) + " / " + root.fmtKb(root.swapTotalKb)
-                  + " · " + root.swapUsedPct.toFixed(1) + "%"
-                : "none"
+              detail: root.swapTotalKb > 0 ? root.fmtKb(root.swapUsedKb) + " / " + root.fmtKb(root.swapTotalKb) + " · " + root.swapUsedPct.toFixed(1) + "%" : "none"
               ok: true
             }
           }
 
-          PanelSeparator { foreground: root.bar.foreground }
+          PanelSeparator {
+            foreground: root.bar.foreground
+          }
 
           Column {
             width: parent.width
@@ -636,47 +630,51 @@ Panel {
               }
             }
           }
-        }
-      }
-    }
 
-      Column {
-        id: footerBlock
-        width: parent.width
-        anchors.bottom: parent.bottom
-        spacing: Style.space(8)
+          Column {
+            id: footerBlock
+            width: parent.width
+            spacing: Style.space(8)
 
-        Rectangle {
-          width: parent.width
-          height: 1
-          color: Util.alpha(Color.popups.text, 0.10)
-        }
+            Rectangle {
+              width: parent.width
+              height: 1
+              color: Util.alpha(Color.popups.text, 0.10)
+            }
 
-        Text {
-          width: parent.width
-          text: "IMAGINE IT"
-          color: Util.alpha(Color.popups.text, 0.38)
-          font.family: Style.font.family
-          font.pixelSize: Style.font.caption
-          horizontalAlignment: Text.AlignHCenter
-        }
+            Text {
+              width: parent.width
+              text: "IMAGINE IT"
+              color: Util.alpha(Color.popups.text, 0.38)
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              horizontalAlignment: Text.AlignHCenter
+            }
 
-        Text {
-          id: websiteLink
-          width: parent.width
-          text: "imagineit.online"
-          color: websiteHover.hovered ? Color.accent : Util.alpha(Color.popups.text, 0.62)
-          font.family: Style.font.family
-          font.pixelSize: Style.font.bodySmall
-          font.underline: websiteHover.hovered
-          horizontalAlignment: Text.AlignHCenter
+            Text {
+              id: websiteLink
+              width: parent.width
+              text: "imagineit.online"
+              color: websiteHover.hovered ? Color.accent : Util.alpha(Color.popups.text, 0.62)
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+              font.underline: websiteHover.hovered
+              horizontalAlignment: Text.AlignHCenter
 
-          Behavior on color { ColorAnimation { duration: 120 } }
-          HoverHandler {
-            id: websiteHover
-            cursorShape: Qt.PointingHandCursor
+              Behavior on color {
+                ColorAnimation {
+                  duration: 120
+                }
+              }
+              HoverHandler {
+                id: websiteHover
+                cursorShape: Qt.PointingHandCursor
+              }
+              TapHandler {
+                onTapped: root.openWebsite()
+              }
+            }
           }
-          TapHandler { onTapped: root.openWebsite() }
         }
       }
     }
@@ -730,8 +728,7 @@ Panel {
     required property string detail
     required property bool ok
 
-    implicitHeight: Math.max(statusTitle.implicitHeight, statusDetail.implicitHeight)
-      + Style.space(6)
+    implicitHeight: Math.max(statusTitle.implicitHeight, statusDetail.implicitHeight) + Style.space(6)
 
     Text {
       id: statusTitle
@@ -747,9 +744,7 @@ Panel {
     Text {
       id: statusDetail
       text: (parent.ok ? "● " : "○ ") + parent.detail
-      color: parent.ok
-        ? root.bar.foreground
-        : Qt.darker(root.bar.foreground, 1.45)
+      color: parent.ok ? root.bar.foreground : Qt.darker(root.bar.foreground, 1.45)
       font.family: root.bar.fontFamily
       font.pixelSize: Style.font.caption
       anchors.right: parent.right
@@ -764,8 +759,7 @@ Panel {
   component ProcessRow: Item {
     required property var processData
 
-    implicitHeight: Math.max(procName.implicitHeight, procRam.implicitHeight)
-      + Style.space(6)
+    implicitHeight: Math.max(procName.implicitHeight, procRam.implicitHeight) + Style.space(6)
 
     Text {
       id: procName
